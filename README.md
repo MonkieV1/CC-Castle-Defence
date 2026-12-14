@@ -1,3 +1,27 @@
+<div align="center">
+
+# 🏰 CC Castle Defence Build Scanner
+
+**Scan smarter. Optimise your builds. Maximise your damage.**
+
+[![Download](https://img.shields.io/badge/Download_for_Windows-8957E5?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/MonkieV1/CC-Castle-Defence/releases/latest/download/CC-Scanner.zip)
+
+![Version](https://img.shields.io/github/v/release/MonkieV1/CC-Castle-Defence?style=for-the-badge&color=8957E5)
+![Downloads](https://img.shields.io/github/downloads/MonkieV1/CC-Castle-Defence/total?style=for-the-badge&color=8957E5)
+
+Free • Windows • No Roblox login required
+
+</div>
+
+## 📸 App Preview
+<img width="2328" height="2298" alt="01-Scanner" src="https://github.com/user-attachments/assets/b5e47df1-a6a1-42d9-9680-7da32ca66711" />
+<img width="2328" height="1392" alt="02-Builds" src="https://github.com/user-attachments/assets/1617b445-9d91-4a98-8284-1b20fd8f2ab4" />
+<img width="2328" height="1582" alt="03-Editor" src="https://github.com/user-attachments/assets/c1284ab5-c07b-47f3-92fc-61269ca79ec1" />
+<img width="1008" height="550" alt="05-Share" src="https://github.com/user-attachments/assets/a3d1370a-f079-423b-a017-e259f474295d" />
+<img width="820" height="1287" alt="06-Overlay" src="https://github.com/user-attachments/assets/2337fa44-375d-4e02-a84a-3cd59be23761" />
+<img width="2559" height="1439" alt="CC-Scanner-In-Game" src="https://github.com/user-attachments/assets/434c5a46-f78e-4bce-a81c-57fe7cac1df5" />
+
+
 # cc Castle Defence Build Scanner
 
 A Windows companion for comparing Castle Defence screenshots with saved trait builds. This repository contains source and resources only. You can read the code and compile the app yourself.
