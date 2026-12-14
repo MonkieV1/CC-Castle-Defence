@@ -8,13 +8,17 @@ async function action(str){
  case 'nav':if(draft)return confirmAction('Leave editor?','Your unsaved changes will be lost.','leave '+i,'Discard changes');go(i);return;
  case 'leave':dlg.close();go(i);return;
  case 'target':return modal('Target build',builds.map((b,j)=>btn(icon(b.icon)+esc(b.name)+(active===j?' ✓':''),'use '+j,'wide '+(active===j?'soft':''))).join('')+btn('Manage builds','leave 1','wide ghost'));
- case 'use':active=i;dlg.close();save();go(0);return;
+ case 'toggleTarget':showTarget=!showTarget;break;
+ case 'copyTarget':
+ if(loadout.flat().some(Boolean))return confirmAction('Replace your loadout?','This replaces your current scan with a copy of the target traits.','applyTarget','Replace loadout');
+ case 'applyTarget':loadout=builds[active].data.map(row=>row.slice());review.clear();showTarget=false;break;
+ case 'use':showTarget=true;active=i;dlg.close();save();go(0);return;
  case 'trait':return modal(slots[i]+' · Trait '+(k+1),options(Array.from({length:draft?15:16},(_,j)=>j),'set '+i+' '+k));
- case 'set':(draft?draft.data:loadout)[i][k]=v;if(!draft&&!loadout[i].includes(0))review.delete(i);break;
+ case 'set':if(!draft)showTarget=false;(draft?draft.data:loadout)[i][k]=v;if(!draft&&!loadout[i].includes(0))review.delete(i);break;
  case 'clear':return confirmAction('Clear loadout?','Your saved builds will stay here.','reset','Clear all traits');
  case 'reset':loadout=blank();review.clear();break;
  case 'new':draft={name:'',icon:1,farm:false,data:blank()};editing=-1;break;
- case 'edit':draft=JSON.parse(JSON.stringify(builds[i]));editing=i<3?-1:i;if(i<3)draft.name+=' copy';break;
+ case 'edit':draft=JSON.parse(JSON.stringify(builds[i]));editing=i<defaults.length?-1:i;if(i<defaults.length)draft.name+=' copy';break;
  case 'cancel':return go(1);
  case 'icons':return modal('Choose an icon',options(traits.slice(1,15).map((_,j)=>j+1),'icon'));
  case 'icon':draft.icon=i;break;
@@ -24,9 +28,9 @@ async function action(str){
  if(!draft.data.flat().some(Boolean))return notify('Add at least one trait.');
  if(builds.some((b,j)=>j!==editing&&b.name.toLowerCase()===draft.name.toLowerCase()))return notify('Choose a different build name.');
  if(String(draft.data.flat())!==String(defaults[1].data.flat()))draft.farm=false;
- active=editing<0?builds.length:editing;builds[active]=draft;draft=null;window.scrollTo(0,0);break;
+ active=editing<0?builds.length:editing;builds[active]=draft;showTarget=true;draft=null;window.scrollTo(0,0);break;
  case 'delete':return confirmAction('Delete build?','This removes the saved build from this browser.','remove','Delete build');
- case 'remove':if(editing<3)return;builds.splice(editing,1);if(active===editing)active=0;else if(active>editing)active--;draft=null;break;
+ case 'remove':if(editing<defaults.length)return;builds.splice(editing,1);if(active===editing)active=0;else if(active>editing)active--;draft=null;break;
  case 'share':{
  let code=await encode(builds[i]);modal('Share build','<p>'+esc(builds[i].name)+'</p><textarea aria-label="Build code" id="code" class="wide" readonly>'+code+'</textarea>'+btn('Copy code','copy','wide primary'));return}
  case 'copy':$('#code').select();try{await navigator.clipboard.writeText($('#code').value);dlg.close();notify('Build code copied')}catch{$('#code').before('Select the code and choose Copy.')}return;
@@ -34,7 +38,7 @@ async function action(str){
  case 'read':try{
  let b=await decode($('#code').value.trim()),name=b.name,j=2;
  while(builds.some(t=>t.name===b.name))b.name=name.slice(0,36)+' '+j++;
- active=builds.push(b)-1
+ active=builds.push(b)-1;showTarget=true;dlg.close();save();go(0);return
  }catch{$('#error').textContent='Check that you copied the whole CC1 code.';return}break;
  case 'upload':$('#files').click();return;
  case 'paste':try{for(let entry of await navigator.clipboard.read()){let type=entry.types.find(t=>t.startsWith('image/'));if(type)return scanFiles([await entry.getType(type)])}}catch{}return notify('Use Choose photos or paste a screenshot with Ctrl + V.');
@@ -67,7 +71,7 @@ async function scanFiles(files){
  let i=+idx;if(!slots[i])continue;
  if(row.includes(0))partial=true;
  if(draft)draft.data[i]=row.map(v=>v===15?0:v);
- else{loadout[i]=row;review.delete(i);if(row.includes(0))review.add(i)}
+ else{showTarget=false;loadout[i]=row;review.delete(i);if(row.includes(0))review.add(i)}
  seen.add(i)
  }
  }catch{failed++}
