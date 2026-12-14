@@ -7,7 +7,10 @@
 
 **Scan smarter. Optimise your builds. Maximise your damage.**
 
-[![Download](https://img.shields.io/badge/Download_for_Windows-8957E5?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/MonkieV1/CC-Castle-Defence/releases/latest/download/CC-Scanner.zip)
+[![Launch Website](https://img.shields.io/badge/🌐_Launch_Website-8957E5?style=for-the-badge)](https://monkiev1.github.io/CC-Castle-Defence/)
+[![Download](https://img.shields.io/badge/⬇_Download_for_Windows-8957E5?style=for-the-badge)](https://github.com/MonkieV1/CC-Castle-Defence/releases/latest/download/CC-Scanner.zip)
+
+**📱 Available on Mobile, Tablet & PC — No installation required for the web version.**
 
 ![Version](https://img.shields.io/github/v/release/MonkieV1/CC-Castle-Defence?style=for-the-badge&color=8957E5)
 ![Downloads](https://img.shields.io/github/downloads/MonkieV1/CC-Castle-Defence/total?style=for-the-badge&color=8957E5)
