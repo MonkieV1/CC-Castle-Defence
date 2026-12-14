@@ -15,10 +15,10 @@ using Bitmap = System.Drawing.Bitmap;
 
 [assembly: System.Reflection.AssemblyTitle("cc Castle Defence Build Scanner")]
 [assembly: System.Reflection.AssemblyProduct("cc Castle Defence Build Scanner")]
-[assembly: System.Reflection.AssemblyVersion("1.5.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.5.9.0")]
 partial class Castle : Window
 {
-    const string BossName = "Max boss damage";
+    const string BossName = "Max Boss Damage (Original)";
     const string BossCode = "123 456 165 728 862 182 158";
     static Build Boss()
     {
@@ -243,7 +243,7 @@ partial class Castle : Window
     }
 
     const string FarmCode = "BD0 BD0 BD0 BD0 BD0 BD0 BD0";
-    const string FarmTip = "Gold Drop + Drop Chance on each attachment. Move Speed is optional.";
+    const string FarmTip = "One Gold Drop and one Drop Chance per attachment. Move Speed is optional.";
     static Build FarmingBuild()
     {
         return new Build("Gold & drops", FarmCode)
@@ -325,6 +325,58 @@ partial class Castle : Window
         FarmingBuild(),
         Boss()
     };
+    void PrepareTargets()
+    {
+        // Collapse only the exact legacy preset when both stock layouts exist.
+        var original = builds.Find(b => b.Name == BossName && b.Code() == BossCode);
+        var raid = builds.Find(b => b.Name == "Max Boss Damage" && b.Code() == "128 456 165 728 862 123 158");
+        if (original != null && raid != null)
+        {
+            var selected = target == original ? raid : target;
+            builds.Remove(original);
+            active = builds.IndexOf(selected);
+        }
+        EnsureTarget();
+    }
+
+    void EnsureTarget()
+    {
+        if (target.Required != 0) return;
+        bool drops = target.Symbol == 13 || target.Symbol == 11 ||
+            target.Name.IndexOf("drop", StringComparison.OrdinalIgnoreCase) >= 0;
+        int next = builds.FindIndex(b => b.Required > 0 && (!drops || b.Farming));
+        if (next < 0)
+        {
+            next = builds.Count;
+            builds.Add(drops ? FarmingBuild() : new Build("All-round damage", Vision.Setup));
+        }
+        active = next;
+        status = "Empty draft kept in Builds. Comparing with " + target.Name + ".";
+    }
+
+    Build[] AvailableTargets()
+    {
+        return builds.Where(b => b.Required > 0).ToArray();
+    }
+    void AddPresets()
+    {
+        foreach (var b in builds)
+            if (b.Name == "Max boss damage" && b.Code() == BossCode)
+                b.Name = BossName;
+        foreach (var preset in new[] {
+            new Build("Max Boss Damage", "128 456 165 728 862 123 158") { Symbol = 8 },
+            new Build("Nightmare Endless", "123 456 165 728 162 182 156") { Symbol = 6 },
+            new Build("Hard Endless", "123 456 125 729 162 126 156") { Symbol = 9 }
+        })
+        {
+            if (builds.Any(x => x.Name == preset.Name && x.Code() == preset.Code())) continue;
+            string root = preset.Name;
+            int suffix = 2;
+            while (builds.Any(x => string.Equals(x.Name, preset.Name, StringComparison.OrdinalIgnoreCase)))
+                preset.Name = root + " (" + suffix++ + ")";
+            builds.Add(preset);
+        }
+    }
     Build current = new Build("Current", blank);
     int active, tab;
     bool busy, hot;
@@ -359,7 +411,9 @@ partial class Castle : Window
         AllowDrop = true;
         try
         {
-            string file = Path.Combine(folder, "profile-1.5.txt");
+            string file = Path.Combine(folder, "profile-1.5.3.txt");
+            bool migrate = !File.Exists(file);
+            if (migrate) file = Path.Combine(folder, "profile-1.5.txt");
             if (!File.Exists(file))
                 file = Path.Combine(folder, "profile-1.1.txt");
             if (!File.Exists(file))
@@ -377,17 +431,20 @@ partial class Castle : Window
                         saved.Add(Boss());
                     if (!saved.Any(b => b.Farming) && saved.Any(b => b.Name == "Coins & drops · Draft"))
                         saved.Add(FarmingBuild());
-                    current = Build.Read(lines[1]);
+                    current = Build.Read(lines[1]); foreach(var row in current.Data) CheckRow(row);
                     active = Math.Max(0, Math.Min(saved.Count - 1, int.Parse(lines[0])));
                     builds = saved;
                 }
             }
+            if (migrate) AddPresets();
         }
         catch
         {
+            AddPresets();
             status = "Could not load your saved profile.";
         }
 
+        PrepareTargets();
         side.Margin = new Thickness(16, 25, 16, 15);
         main.Margin = new Thickness(30, 23, 30, 20);
         scroll.Content = main;
@@ -447,10 +504,11 @@ partial class Castle : Window
     {
         if (testingShare)
             return;
+        EnsureTarget();
         try
         {
             Directory.CreateDirectory(folder);
-            string f = Path.Combine(folder, "profile-1.5.txt");
+            string f = Path.Combine(folder, "profile-1.5.3.txt");
             File.WriteAllLines(f + ".tmp", new[] { active.ToString(), current.ToString() }.Concat(builds.Select(x => x.ToString())));
             if (File.Exists(f))
                 File.Replace(f + ".tmp", f, null);
@@ -496,6 +554,7 @@ partial class Castle : Window
 
     void Render()
     {
+        EnsureTarget();
         side.Children.Clear();
         main.Children.Clear();
         var mark = Badge("Lavender.png", 0, 0, 1254, 1254, 102, 102);
@@ -541,9 +600,9 @@ partial class Castle : Window
         if (tab == 1)
             main.Children.Add(T(editing < 0 ? "Builds" : draft.Farming ? "Build details" : "Edit build", 31, ink, true));
         else
-            main.Children.Add(Row(0, T(tabs[tab], 31, ink, true), -1, TraitIcon(target.Symbol, 27), -1, Choice(target.Name + "    ▾", builds.Select(x => x.Name).ToArray(), i =>
+            main.Children.Add(Row(0, T(tabs[tab], 31, ink, true), -1, TraitIcon(target.Symbol, 27), -1, Choice(target.Name + "    ▾", AvailableTargets().Select(x => x.Name).ToArray(), i =>
             {
-                active = i;
+                active = builds.IndexOf(AvailableTargets()[i]);
                 Change();
             }, "#302745", purple)));
         main.Children.Add(T("", 6));
@@ -556,42 +615,143 @@ partial class Castle : Window
         RefreshOverlay();
     }
 
-    // Match repeated traits once each. A different order is fine.
+    // Match each copy once. The saved layout only breaks ties between surplus copies.
+    int[][] Plan()
+    {
+        var data = current.Data;
+        var need = target.Data.Select(row => row.Where(v => v > 0 && v < Vision.Locked).ToList()).ToArray();
+        var result = data.Select(row => new int[row.Length]).ToArray();
+        for (int pass = 0; pass < (target.Farming ? 1 : 2); pass++)
+            for (int i = 0; i < data.Length; i++)
+                for (int k = 0; k < data[i].Length; k++)
+                {
+                    int v = data[i][k];
+                    if (result[i][k] == 0 && (pass == 0 ? need[i].Remove(v) : need.Any(row => row.Remove(v))))
+                        result[i][k] = -1;
+                }
+
+        var missing = need.SelectMany(row => row).ToList();
+        var spare = from i in Enumerable.Range(0, data.Length)
+                    from k in Enumerable.Range(0, data[i].Length)
+                    let v = data[i][k]
+                    where result[i][k] == 0 && v > 0 && v < Vision.Locked
+                    orderby target.Farming && v == 14
+                    select new { i, k, v };
+        foreach (var slot in spare)
+        {
+            int i = slot.i;
+            var pool = target.Farming ? need[i] : missing;
+            int j = pool.FindIndex(v => !data[i].Contains(v) && !result[i].Contains(v));
+            if (j >= 0 && !data[i].Contains(0))
+            {
+                result[i][slot.k] = pool[j];
+                pool.RemoveAt(j);
+            }
+            else if (target.Farming && slot.v == 14)
+                result[i][slot.k] = -2;
+        }
+        return result;
+    }
+
     int[] Advice(int id)
     {
-        var have = current.Data[id];
-        var want = target.Data[id].Where(v => v > 0 && v < Vision.Locked).ToList();
-        var result = new int[3];
-        for (int i = 0; i < 3; i++)
-            if (have[i] != 0 && want.Remove(have[i]))
-                result[i] = -1;
-        // Keep optional speed when another unlocked slot can take the missing trait.
-        if (!have.Contains(0))
-        {
-            foreach (int i in Enumerable.Range(0, 3).Where(k => result[k] == 0 && have[k] < Vision.Locked).OrderBy(k => target.Farming && have[k] == 14))
-            {
-                if (want.Count == 0)
-                    break;
-                result[i] = want[0];
-                want.RemoveAt(0);
-            }
-        }
-
-        if (target.Farming)
-            for (int i = 0; i < 3; i++)
-                if (result[i] == 0 && have[i] == 14)
-                    result[i] = -2;
-        return result;
+        return Plan()[id];
     }
 
     int Matched()
     {
-        return Enumerable.Range(0, 7).Sum(i => Advice(i).Count(x => x == -1));
+        return Plan().Sum(row => row.Count(x => x == -1));
     }
 
     string Progress()
     {
+        if (target.Required == 0) return "Select a build with traits";
+        if (scanFailed || busy || current.Data.Any(r=>Repeated(r)||(r.Contains(0)&&r.Any(Real)))) return "Check scan";
         return Matched() + " / " + target.Required + " required traits matched";
+    }
+
+    int focusTrait;
+    bool scanFailed, partialScan;
+    const string amber = "#FFD193";
+    static bool Real(int v) { return v>0 && v<Vision.Locked; }
+    static void CheckRow(int[] row)
+    {
+        var repeated=row.Where(Real).GroupBy(x=>x).Where(g=>g.Count()>1).Select(g=>g.Key).ToArray();
+        for(int i=0;i<row.Length;i++)if(repeated.Contains(row[i]))row[i]=0;
+    }
+    static bool Repeated(int[] row) { return row.Where(Real).Distinct().Count()!=row.Count(Real); }
+    class GuidePlan
+    {
+        public int[][] marks=Enumerable.Range(0,7).Select(i=>new int[3]).ToArray();
+        public int[] missing=new int[15];
+        public int selected, rows;
+        public string note;
+        public GuidePlan(string text) { note=text; }
+    }
+    GuidePlan Recommend()
+    {
+        var data=current.Data;
+        if(busy)return new GuidePlan("Reading your scan…");
+        if(scanFailed)return new GuidePlan("Scan failed. Check your gear before spending tokens.");
+        int bad=Array.FindIndex(data,Repeated);
+        if(bad>=0)return new GuidePlan("Check "+Vision.slots[bad]+". A trait appears twice.");
+        int gap=Array.FindIndex(data,r=>r.Contains(0)&&r.Any(Real)); if(gap>=0)return new GuidePlan("Check "+Vision.slots[gap]+". Tap Unknown to fill in unreadable traits.");
+        if(data.Any(r=>r.Contains(0)||r.Contains(Vision.Empty)))
+            return new GuidePlan(current.Code()==blank?"Scan your gear or enter your traits below.":"Fill missing traits or mark locked slots to see options.");
+        if(target.Data.Any(Repeated))return new GuidePlan("Check repeated traits in this build.");
+        var g=new GuidePlan("Build matched. No changes needed.");
+        var need=new int[15];
+        var have=new int[15];
+        foreach(int t in target.Data.SelectMany(r=>r).Where(Real)) need[t]++;
+        foreach(int t in data.SelectMany(r=>r).Where(Real)) have[t]++;
+        for(int t=1;t<=14;t++)g.missing[t]=Math.Max(0,need[t]-have[t]);
+        g.selected=g.missing[focusTrait]>0?focusTrait:Array.FindIndex(g.missing,n=>n>0);
+        var used=new HashSet<int>();
+        for(int i=0;i<7;i++)
+        {
+            bool eligible=false;
+            for(int k=0;k<3;k++)
+            {
+                int v=data[i][k];
+                if(!Real(v))continue;
+                if(have[v]<=need[v])g.marks[i][k]=-1;
+                else if(g.selected>0&&!data[i].Contains(g.selected))
+                {
+                    g.marks[i][k]=g.selected;
+                    eligible=true;
+                    if(need[v]>0)used.Add(v);
+                }
+                else if(target.Farming&&v==14)g.marks[i][k]=-2;
+            }
+            if(eligible)g.rows++;
+        }
+        if(g.selected>0)
+        {
+            int n=Math.Min(g.rows,g.missing[g.selected]);
+            g.note=n==0?"No direct swap for "+Vision.traits[g.selected]+". Keep your required traits.":
+                "Pick any one amber slot for "+Vision.traits[g.selected]+". Update your scan after a swap.";
+            if(used.Count>0)g.note+=" Max to replace: "+string.Join(", ",used.Select(v=>Vision.traits[v]+" ×"+(have[v]-need[v])))+".";
+        }
+        return g;
+    }
+    void ShowChanges(StackPanel panel, GuidePlan guide, bool compact)
+    {
+        if(guide.selected>0)
+        {
+            var chips=new WrapPanel();
+            chips.Children.Add(T("Still needed  ",compact?12:14,ink,true));
+            for(int t=1;t<=14;t++)if(guide.missing[t]>0)
+            {
+                int id=t;
+                bool selected=id==guide.selected;
+                var chip=Btn(Vision.traits[id]+" ×"+guide.missing[id],()=>{focusTrait=id;Render();},
+                    selected?"#D2BEFF":button,selected?"#241C39":ink);
+                chip.Padding=new Thickness(9,5,9,5);
+                chips.Children.Add(chip);
+            }
+            panel.Children.Add(chips);
+        }
+        panel.Children.Add(T(guide.note,compact?12:14,guide.selected>0?amber:purple,true));
     }
 
     void Scanner()
@@ -606,16 +766,18 @@ partial class Castle : Window
         buttons.Children.Add(Btn("Choose files", Browse, "#D3C1FF", "#25183D"));
         main.Children.Add(Hero(Row(0, intro, -1, buttons)));
         main.Children.Add(T(status, 13, busy ? purple : muted));
+        ShowChanges(main, Recommend(), false);
         main.Children.Add(Row(0, T("Your loadout", 21, ink, true), -1, T(Progress() + "    ", 14, green, true), -1, Btn("Totals ↓", () => scroll.ScrollToBottom(), "#382E53", purple), -1, Btn("Clear", () =>
         {
             if (MessageBox.Show("Clear all seven scanned cards?", "Clear loadout", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
             {
                 current = new Build("Current", blank);
+                scanFailed=partialScan=false;
                 status = "Loadout cleared.";
                 Change();
             }
         })));
-        main.Children.Add(T(target.Farming ? FarmTip : "✓ Keep green traits.    × Replace red traits.    Trait order doesn’t matter within each attachment.", 13, muted));
+        main.Children.Add(T(target.Farming ? FarmTip : "Green means keep. Amber slots are alternatives. Tap a changed trait to update the totals.", 13, muted));
         Table(false);
         Totals();
     }
@@ -638,7 +800,7 @@ partial class Castle : Window
     {
         var box = Stack();
         box.Children.Add(Row(0, T("Trait totals", 21, ink, true), -1, T(target.Name + "     ", 14, purple, true), -1, Btn("Back to top ↑", () => scroll.ScrollToTop())));
-        box.Children.Add(T("Matched / required on the correct attachments", 13, muted));
+        box.Children.Add(T("Matched / required across all attachments", 13, muted));
         var grid = new System.Windows.Controls.Primitives.UniformGrid
         {
             Columns = 2,
@@ -692,6 +854,7 @@ partial class Castle : Window
 
     void Table(bool edit)
     {
+        var marks = edit ? new GuidePlan("").marks : Recommend().marks;
         var data = edit ? draft : current;
         var names = Vision.traits.Concat(new[] { "Locked", "Not equipped" }).ToArray();
         if (edit)
@@ -713,7 +876,7 @@ partial class Castle : Window
                 continue;
             }
 
-            var actions = Advice(i);
+            var actions = marks[i];
             var cells = new Button[3];
             for (int j = 0; j < 3; j++)
             {
@@ -732,10 +895,12 @@ partial class Castle : Window
                     continue;
                 }
 
-                string bg = edit ? "#302945" : a == -2 ? "#302945" : a < 0 ? "#163826" : a > 0 ? "#401F2A" : button;
-                string fg = edit || a == -2 ? purple : a < 0 ? green : a > 0 ? red : muted;
+
+                string bg = edit ? "#302945" : a == -2 ? "#302945" : a < 0 ? "#163826" : a > 0 ? "#413027" : button;
+                string fg = edit || a == -2 ? purple : a < 0 ? green : a > 0 ? amber : muted;
                 var cell = Choice("", names, z =>
                 {
+                    if(Real(z)&&data.Data[id].Where((x,col)=>col!=k).Contains(z)){MessageBox.Show("Already on this attachment.");return;} if(!edit)scanFailed=false;
                     if (z == Vision.Empty)
                         data.Data[id] = new[]
                         {
@@ -755,11 +920,12 @@ partial class Castle : Window
                 }, v == Vision.Locked ? "#22222E" : bg, fg);
                 cell.Padding = new Thickness(3, 3, 3, 3);
                 var content = Stack();
-                content.Children.Add(Trait(v, name, fg, edit ? "" : a == -2 ? "" : a < 0 ? "✓" : a > 0 ? "×" : "", 14));
+                content.Children.Add(Trait(v, name, fg, edit ? "" : a == -2 ? "" : a < 0 ? "✓" : a > 0 ? "" : "", 14));
+
                 if (!edit && a == -2)
                     content.Children.Add(T("Optional", 11, purple));
                 if (!edit && a > 0)
-                    content.Children.Add(Trait(a, Vision.traits[a], green, "→", 13));
+                    content.Children.Add(T(target.Farming && v==14 ? "Optional swap" : "Option", 12, amber));
                 cell.Content = content;
                 cell.MinHeight = edit ? 41 : 46;
                 cells[j] = cell;
@@ -773,6 +939,14 @@ partial class Castle : Window
 
     void Use(int i)
     {
+        if (builds[i].Required == 0)
+        {
+            tab = 1;
+            editing = i;
+            editorNote = "Pick at least one trait or scan a screenshot to finish this draft.";
+            Render();
+            return;
+        }
         active = i;
         Save();
         Go(0);
@@ -814,7 +988,7 @@ partial class Castle : Window
             {
                 int j = i;
                 var b = builds[i];
-                bool selected = i == active;
+                bool selected = i == active && b.Required > 0;
                 var info = Stack();
                 var controls = Stack(true);
                 controls.VerticalAlignment = VerticalAlignment.Center;
@@ -822,8 +996,9 @@ partial class Castle : Window
                     info.Children.Add(T("✓   IN USE", 11, green, true));
                 info.Children.Add(T(b.Name, 20, ink, true));
                 string description = b.Name == "All-round damage" ? "Everyday damage across waves and bosses" : b.Farming ? FarmTip : b.Name == BossName ? "Single boss fights  ·  " + b.Required + " required traits" : b.Data.Sum(a => a.Count(v => v > 0)) + " of 21 targets set";
+                if (b.Required == 0) description = "Empty draft · Add traits to use this build";
                 info.Children.Add(T(description, 14, muted));
-                controls.Children.Add(Btn("Share", () => CodeDialog(b), "#302745", purple));
+                if (b.Required > 0) controls.Children.Add(Btn("Share", () => CodeDialog(b), "#302745", purple));
                 controls.Children.Add(Btn(b.Farming ? "View" : "Edit", () =>
                 {
                     editorNote = "";
@@ -831,7 +1006,7 @@ partial class Castle : Window
                     scroll.ScrollToTop();
                     Render();
                 }));
-                controls.Children.Add(Btn(selected ? "Open scanner" : "Use build", () => Use(j), selected ? "#D0BEFF" : "#44356A", selected ? "#211637" : ink));
+                if (b.Required > 0) controls.Children.Add(Btn(selected ? "Open scanner" : "Use build", () => Use(j), selected ? "#D0BEFF" : "#44356A", selected ? "#211637" : ink));
                 var row = Row(62, IconButton(b, false), 0, info, -1, controls);
                 main.Children.Add(selected ? Hero(row) : Card(row, panel, 21, 22));
             }
@@ -936,7 +1111,7 @@ partial class Castle : Window
         steps.Children.Add(Row(32, T("3", 17, purple, true), 0, T("Return to Scanner and press Ctrl + V. Click any misread trait to fix it.", 15)));
         main.Children.Add(Hero(steps));
         var key = Stack();
-        key.Children.Add(Row(0, T("✓  Keep", 15, green, true), 0, T("×  Change", 15, red, true), 0, T("Optional", 15, purple, true), 0, T("Locked · Skip", 15, muted, true)));
+        key.Children.Add(Row(0, T("✓  Keep", 15, green, true), 0, T("Option", 15, amber, true), 0, T("Optional", 15, purple, true), 0, T("Locked · Skip", 15, muted, true)));
         key.Children.Add(T("Follow the green arrow to see what to roll. Trait order on each card doesn’t matter.", 14, muted));
         key.Children.Add(T("Click Totals to see what’s missing. Use Clear before switching loadouts.", 14, muted));
         main.Children.Add(Card(key));
@@ -1038,7 +1213,7 @@ partial class Castle : Window
         status = "Reading icons…";
         Go(0);
         int failed = 0;
-        var seen = new HashSet<int>();
+        var beforeScan=current.Code(); var seen = new HashSet<int>();
         try
         {
             foreach (string path in paths ?? new string[]
@@ -1078,6 +1253,7 @@ partial class Castle : Window
                         }
                     }
 
+                    CheckRow(pair.Value);
                     if (pair.Value.Contains(0) && current.Data[id].Any(x => x != 0) && MessageBox.Show("Some traits on " + Vision.slots[id] + " were unreadable. Replace the previous card and review the gaps?", "Partial scan", MessageBoxButton.YesNo) != MessageBoxResult.Yes)
                     {
                         failed++;
@@ -1089,12 +1265,16 @@ partial class Castle : Window
                 }
             }
 
+            scanFailed=failed>0||seen.Count==0;
+            partialScan=seen.Count<7 && current.Data.All(r=>!r.Contains(0));
             int empty = seen.Count(i => current.Data[i][0] == Vision.Empty), locked = seen.Sum(i => current.Data[i].Count(t => t == Vision.Locked));
             int missing = seen.Sum(i => current.Data[i].Count(x => x == 0));
             status = (seen.Count == 0 ? "No cards read. Try a full PNG or see How to Use." : (seen.Count == 1 ? Vision.slots[seen.First()] + " updated" : (seen.Count - empty) + " equipped" + (empty > 0 ? "  ·  " + empty + " empty" : "")) + (locked > 0 ? "  ·  " + locked + " locked" : "") + (missing > 0 ? "  ·  " + missing + " to review" : "")) + (failed > 0 ? "   Skipped: " + failed : "");
+            if(!scanFailed && missing==0 && beforeScan==current.Code())status=seen.Count+" of 7 read. No changes.";
         }
         finally
         {
+            if(partialScan && !scanFailed)status+=" · Other rows unchanged";
             busy = false;
             Change();
         }
@@ -1173,11 +1353,16 @@ partial class Castle : Window
         title.MouseLeftButtonDown += (s, e) => overlay.DragMove();
         p.Children.Add(Row(0, title, -1, Btn("Paste", () => ReadClipboard(true)), -1, Btn("×", Toggle)));
         p.Children.Add(T(busy ? "Reading…" : "Last scan  /  " + status, 12, muted));
-        p.Children.Add(T(Progress(), 12, green, true));
+        p.Children.Add(T(Progress(), 13, Matched() == target.Required ? green : purple, true));
+        if (target.Farming)
+            p.Children.Add(T("Gold Drop " + TraitCount(11,true) + "/7    ·    Drop Chance " + TraitCount(13,true) + "/7", 12, ink));
+        var guide=Recommend();
+        ShowChanges(p,guide,true);
+        var plan=guide.marks;
         var body = Stack();
         for (int i = 0; i < 7; i++)
         {
-            var a = Advice(i);
+            var a = plan[i];
             var row = current.Data[i];
             var summary = Stack();
             if (row[0] == Vision.Empty || row.All(x => x == 0))
@@ -1190,12 +1375,14 @@ partial class Castle : Window
                     int v = row[k];
                     if (v == Vision.Locked)
                         continue;
+
                     var line = Stack(true);
-                    line.Children.Add(Trait(v, v == 0 ? "Review" : Vision.traits[v], a[k] == -2 ? purple : a[k] < 0 ? green : a[k] > 0 ? red : muted, a[k] == -2 ? "" : a[k] < 0 ? "✓" : a[k] > 0 ? "×" : "", 12));
+                    line.Children.Add(Trait(v, v == 0 ? "Review" : Vision.traits[v], a[k] == -2 ? purple : a[k] < 0 ? green : a[k] > 0 ? amber : muted, a[k] == -2 ? "" : a[k] < 0 ? "✓" : a[k] > 0 ? "" : "", 12));
+
                     if (a[k] == -2)
                         line.Children.Add(T("  ·  Optional", 11, purple));
                     if (a[k] > 0)
-                        line.Children.Add(Trait(a[k], Vision.traits[a[k]], green, "  →", 12));
+                        line.Children.Add(T("  ·  Option", 11, amber));
                     summary.Children.Add(line);
                 }
 
@@ -1222,12 +1409,61 @@ partial class Castle : Window
         var win = new Castle();
         if (args.Length > 0 && args[0] == "--test")
         {
+            win.testingShare = true;
+            foreach (var preset in win.builds.Where(x => x.Required > 0))
+                if (Decode(ShareCode(preset)).Code() != preset.Code())
+                    throw new Exception("Trait round trip");
             win.Show();
+            win.builds = new List<Build> { Boss(), new Build("Max Boss Damage", "128 456 165 728 862 123 158"), FarmingBuild() };
+            win.active = 0;
+            win.PrepareTargets();
+            if (win.builds.Count != 2 || win.target.Name != "Max Boss Damage")
+                throw new Exception("Duplicate boss presets");
+            var empty = new Build("Drop chance build", blank) { Symbol = 13 };
+            win.builds.Add(empty);
+            win.active = win.builds.Count - 1;
+            win.current = new Build("Current","DEB EBD DBF DEB BED BEF EBD");
+            win.PrepareTargets();
+            if (!win.target.Farming || win.Matched()!=13 || win.target.Required!=14 ||
+                win.Advice(5)[1]!=13 || win.TraitCount(11,true)!=7 || win.TraitCount(13,true)!=6 ||
+                !win.builds.Contains(empty) || win.AvailableTargets().Contains(empty))
+                throw new Exception("Empty farming draft recovery");
+            if(win.Recommend().rows!=1||win.Recommend().marks[5][1]!=13) throw new Exception("Farm steps");
+            win.Go(0);
+            win.Toggle();
+            win.overlay.UpdateLayout();
+            win.Toggle();
+            win.active=0;
+            win.current=new Build("Sample",Vision.Setup);
+            var route=win.Recommend();
+            if(route.missing[8]!=2 || route.rows!=4 || route.marks[5][0]>0 || win.Matched()!=19)
+                throw new Exception("Boss choices");
+            win.current.Data[6][2]=8;
+            if(win.Recommend().missing[8]!=1 || win.Recommend().rows!=0)throw new Exception("No direct option");
+            win.current.Data[5][0]=1;
+            if(win.Recommend().rows!=3) throw new Exception("Alternative Damage slots");
+            win.current.Data[0][0]=0;
+            if(win.Recommend().rows!=0)throw new Exception("Incomplete");
+            win.active = 0;
+            win.builds.Remove(empty);
+            win.builds[0] = FarmingBuild();
+            win.current = new Build("Test farm", "123 B12 D12 BDE EDB BDF BDE");
+            if (!win.Advice(0).SequenceEqual(new[] {11,13,0}) ||
+                !win.Advice(1).SequenceEqual(new[] {-1,13,0}) ||
+                !win.Advice(2).SequenceEqual(new[] {-1,11,0}))
+                throw new Exception("Duplicate farming suggestion");
+            win.current = new Build("Duplicate drops", "BBE DDE BDE BDE BDE BDE BDE");
+            if (win.Matched() != 12 || win.Advice(0)[1] != 13 || win.Advice(1)[1] != 11)
+                throw new Exception("Duplicate farming match");
             win.current = new Build("Test", "321 456 165 728 162 982 156");
             win.active = 0;
             win.builds[0] = new Build("All-round damage", Vision.Setup);
             if (win.Advice(0).Any(x => x != -1))
                 throw new Exception("Order");
+            win.current = new Build("Moved", "456 321 165 728 162 982 156");
+            if (win.Matched() != 21 || win.Plan().Any(row => row.Any(x => x != -1)))
+                throw new Exception("Cross-attachment match");
+            win.current = new Build("Duplicate", Vision.Setup);
             win.current.Data[0] = new[]
             {
                 1,
@@ -1251,7 +1487,7 @@ partial class Castle : Window
 
             win.Toggle();
             win.Toggle();
-            if (args.Length > 1)
+            if (args.Length > 1 && !args[1].StartsWith("--"))
             {
                 var found = ReadImage(args[1], null);
                 if (found.Count != 7 || found.Any(p => !p.Value.SequenceEqual(win.target.Data[p.Key])))
@@ -1271,7 +1507,7 @@ partial class Castle : Window
                 {
                     win.current = new Build("Test", "A8E GGG E82 4FF 2FF 64F GGG");
                     win.Go(0);
-                    if (win.Advice(3)[0] != 7 || win.Advice(3)[1] != 0 || win.Advice(1).Any(x => x != 0) || win.Advice(5)[0] != 9 || Build.Read(win.current.ToString()).Code() != win.current.Code())
+                    if (win.Advice(3)[0] != -1 || win.Advice(3)[1] != 0 || win.Advice(1).Any(x => x != 0) || win.Advice(5)[0] != -1 || Build.Read(win.current.ToString()).Code() != win.current.Code())
                         throw new Exception("Locked advice");
                 }
             }
@@ -1357,7 +1593,7 @@ partial class Castle : Window
                 win.builds[0] = Boss();
                 win.current = new Build("Sample", Vision.Setup);
                 win.Go(0);
-                if (win.target.Required != 21 || win.Matched() != 18 || win.TraitCount(1, false) != 4 || win.TraitCount(2, false) != 4 || win.TraitCount(8, false) != 4 || win.TraitCount(6, false) != 3 || win.TraitCount(5, false) != 3 || new[]
+                if (win.target.Required != 21 || win.Matched() != 19 || win.TraitCount(1, false) != 4 || win.TraitCount(2, false) != 4 || win.TraitCount(8, false) != 4 || win.TraitCount(6, false) != 3 || win.TraitCount(5, false) != 3 || new[]
                 {
                     4,
                     3,
@@ -1379,7 +1615,33 @@ partial class Castle : Window
                 win.overlay.UpdateLayout();
             }
 
+            if (args.Contains("--farm-preview") || args.Contains("--scan-preview")) {
+            win.current = new Build("Current","DEB EBD DBF DEB BED BEF EBD");
+            win.active = 1;
+            win.status = "7 equipped  ·  2 locked";
+            win.Go(0);
+            if (args.Contains("--farm-preview")) win.Toggle();
+            }
+            if(args.Contains("--boss-preview")){
+                win.current=new Build("Sample",Vision.Setup);
+                win.builds[0]=new Build("Max Boss Damage","128 456 165 728 862 123 158"){Symbol=8};
+                win.active=0;
+                win.status="7 equipped";
+                win.Go(0);
+            }
             win.UpdateLayout();
+            if(args.Length==3 && args[1]=="--accuracy"){
+                var found=ReadImage(args[2], null);
+                var expected=Vision.Parse("248 651 516 281 C25 316 729");
+                if(found.Count!=7||found.Any(p=>!p.Value.SequenceEqual(expected[p.Key])))throw new Exception("Accuracy icon");
+                var row=new[]{2,2,5}; CheckRow(row);
+                if(!row.SequenceEqual(new[]{0,0,5}))throw new Exception("Duplicate icon");
+                win.current=new Build("Scan",blank);
+                foreach(var hit in found)win.current.Data[hit.Key]=hit.Value;
+                win.active=0;win.builds[0]=new Build("All-round damage",Vision.Setup);
+                win.status="7 equipped";win.Go(0);
+            }
+            win.ContentArea().UpdateLayout();
             var bmp = new RenderTargetBitmap((int)win.ContentArea().ActualWidth, (int)win.ContentArea().ActualHeight, 96, 96, PixelFormats.Pbgra32);
             bmp.Render(win.ContentArea());
             var encoder = new PngBitmapEncoder();
@@ -1398,3 +1660,7 @@ partial class Castle : Window
         return (FrameworkElement)(overlay == null ? Content : overlay.Content);
     }
 }
+
+
+
+

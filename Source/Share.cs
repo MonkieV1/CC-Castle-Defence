@@ -92,6 +92,11 @@ partial class Castle
 
     void CodeDialog(Build source, string initial = "")
     {
+        if (source != null && source.Required == 0)
+        {
+            MessageBox.Show("Add at least one trait before sharing this draft.");
+            return;
+        }
         bool share = source != null;
         var w = Dialog(share ? "Share build" : "Import build code", 510);
         var box = Stack();
@@ -140,7 +145,10 @@ partial class Castle
             else if (candidate != null)
             {
                 w.Close();
+                int prior = builds.FindIndex(x => x.ToString() == candidate.ToString());
+                if (prior >= 0) { Use(prior); return; }
                 AddCopy(candidate);
+                Use(editing);
             }
         }, "#7652CD");
         Action validate = () =>
@@ -152,6 +160,7 @@ partial class Castle
             try
             {
                 candidate = Decode(field.Text);
+                if (candidate.Required == 0) { candidate = null; hint.Text = "This code contains no traits. Ask for a new code."; action.IsEnabled = false; return; }
                 hint.Text = "Ready to import";
                 hint.Foreground = C(green);
                 preview.Children.Add(Row(40, TraitIcon(candidate.Symbol, 29), 0, T(candidate.Name, 16, ink, true), -1, T(candidate.Required + " targets", 13, muted)));
