@@ -1,0 +1,36 @@
+name: Build Windows scanner
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build Castle Defence Scanner
+        shell: powershell
+        run: .\Source\Build.ps1
+
+      - name: Generate verification hash
+        shell: pwsh
+        run: |
+          $file = Get-Item -LiteralPath 'cc Castle Defence Build Scanner.exe'
+          $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+          "$hash  $($file.Name)" | Set-Content SHA256SUMS.txt -Encoding ascii
+          "Commit $env:GITHUB_SHA" | Add-Content $env:GITHUB_STEP_SUMMARY
+          "Executable SHA-256 $hash" | Add-Content $env:GITHUB_STEP_SUMMARY
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: CC-Scanner
+          if-no-files-found: error
+          path: |
+            cc Castle Defence Build Scanner.exe
+            SHA256SUMS.txt
