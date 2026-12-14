@@ -1,5 +1,8 @@
 <div align="center">
 
+<img width="1774" height="887" alt="CC Build Editor_ Moonlit voxel castle (1)" src="https://github.com/user-attachments/assets/b2668c18-55e5-4609-aed0-044fa0a3e340" />
+
+
 # 🏰 CC Castle Defence Build Scanner
 
 **Scan smarter. Optimise your builds. Maximise your damage.**
